@@ -9,7 +9,7 @@ const LEAGO_URL_FORMAT = "https://api.leago.gg/api/v1/tournaments/TOURNAMENT_ID/
 
 export async function POST(req: Request) {
   try {
-    const year = 2025 // new Date().getFullYear();
+    const year = new Date().getFullYear();
     const { youthUrl: youthLeagoUrl, adultUrl: adultLeagoUrl } = await req.json();
 
     const season = await prisma.season.findUniqueOrThrow({ where: { year } });
