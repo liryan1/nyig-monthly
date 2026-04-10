@@ -48,6 +48,7 @@ model Participant {
 model Score {
   id          String      @id @default(auto()) @map("_id") @db.ObjectId
   value       Int
+  rankInt     Int?
   agaId       String
   participant Participant @relation(fields: [agaId], references: [agaId])
   eventId     String      @db.ObjectId

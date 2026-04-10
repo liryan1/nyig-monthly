@@ -72,9 +72,10 @@ async function upsertPlayerAndScore({ pd, eventId, isYouth }: { pd: PlayerData, 
         eventId,
       }
     },
-    update: { value: pd.score },
+    update: { value: pd.score, rankInt },
     create: {
       value: pd.score,
+      rankInt,
       agaId: participant.agaId,
       eventId,
     }

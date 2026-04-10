@@ -21,6 +21,7 @@ interface AggregatedParticipant {
   rankInt: number;
   scores: Record<string, number>; // key is eventId, value is score
   totalPoints: number;
+  divisionLabel: string;
 }
 
 interface DivisionGroup {
@@ -64,23 +65,34 @@ export async function GET(req: NextRequest) {
     if (event.results) {
       latestEventId = event.id
     }
-    event.scores.forEach((score) => {
+    event.scores.forEach((score: any) => {
       const p: Participant = score.participant;
       if (p.isYouth !== isYouth) return;
 
-      if (!participantMap[p.id]) {
-        participantMap[p.id] = {
+      const rankIntToUse = score.rankInt ?? p.rankInt;
+      const division = rules.find((r) => rankIntToUse >= r.min && rankIntToUse <= r.max);
+      if (!division) return;
+
+      const mapKey = `${p.agaId}-${division.label}`;
+
+      if (!participantMap[mapKey]) {
+        participantMap[mapKey] = {
           id: p.agaId,
           name: p.name,
-          rank: getRankDisplay(p.rankInt),
-          rankInt: p.rankInt,
+          rank: getRankDisplay(rankIntToUse),
+          rankInt: rankIntToUse,
           scores: {},
-          totalPoints: 0
+          totalPoints: 0,
+          divisionLabel: division.label,
         };
+      } else {
+        // Update the displayed rank to the most recent one in this division
+        participantMap[mapKey].rank = getRankDisplay(rankIntToUse);
+        participantMap[mapKey].rankInt = rankIntToUse;
       }
 
-      participantMap[p.id].scores[event.id] = score.value;
-      participantMap[p.id].totalPoints += score.value;
+      participantMap[mapKey].scores[event.id] = score.value;
+      participantMap[mapKey].totalPoints += score.value;
     });
   });
 
@@ -89,7 +101,7 @@ export async function GET(req: NextRequest) {
   const data: DivisionGroup[] = rules.map((rule) => ({
     division: rule.label,
     participants: allParticipants
-      .filter((p) => p.rankInt >= rule.min && p.rankInt <= rule.max)
+      .filter((p) => p.divisionLabel === rule.label)
       .sort((a, b) => b.totalPoints - a.totalPoints),
   })).filter((group) => group.participants.length > 0);
 
