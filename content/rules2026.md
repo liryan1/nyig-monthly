@@ -17,12 +17,13 @@ Players must choose one circuit for the entire season. Youth players may opt int
 
 Events typically take place on the first Saturday of each month.
 
-|                            | Date(s)                                                          |
-| -------------------------- | ---------------------------------------------------------------- |
-| **Monthly Tournaments**    | Jan 10, Feb 7, Mar 7, May 2, Jun 6, Jul 11, Sep 12, Oct 3, Nov 7 |
-| **NY State Championships** | April 11-12                                                      |
-| **US Go Congress**         | July 25 - August 1                                               |
-| **Grand Finals**           | December 12                                                      |
+|                                              | Date(s)                                                   |
+| -------------------------------------------- | --------------------------------------------------------- |
+| **Monthly Tournaments**                      | Jan 10, Feb 7, Mar 7, May 2, Jun 6, Jul 11, Sep 12, Nov 7 |
+| **NY State Championships**                   | April 11-12                                               |
+| **US Go Congress**                           | July 25 - August 1                                        |
+| **Final Monthly Tournament**                 | December 5                                                |
+| **2026 New York Monthly Series Grand Final** | December 19                                               |
 
 ## 3. Tournament Format & Rules
 
@@ -58,7 +59,7 @@ Points are earned per division and per circuit.
 
 ### Scoring Policy
 
-- **Best 5:** Only a player's best 5 results from Jan–Nov count toward their season total.
+- **Best 5:** Only a player's best 5 results from Jan–Dec count toward their season total.
 
 - **Division Changes:** Points stay within the division where they were earned.
 
@@ -66,17 +67,15 @@ Points are earned per division and per circuit.
 
 ## 5. Grand Finals
 
-The top 4 players from each division (Adult and Youth) qualify for the Grand Finals.
+🏆 Players earn placement points at each monthly event; leaderboards are based on each player's Best-5 results, and the top 4 in each division qualify for the Grand Finals. Grand Finals prizes are $800+, scaled by sponsorship. Select finals livestreamed with professional commentary. Monthly prizes are awarded in both circuits.
 
 - **Eligibility:** Must complete monthly events in that division.
 
-- **Division Lock:** On Nov 30, a player is locked into the division where they earned the most points (higher division breaks ties).
+- **Division Lock:** After the Final Monthly Tournament on Dec 5, a player is locked into the division where they earned the most points (higher division breaks ties).
 
 - **Format:** Single-elimination (Semifinals and Finals).
 
 - **Time Control:** 30 min + byo-yomi.
-
-- **Prizes:** Adult/Youth top division champions receive $800+; other divisions receive scaled cash or trophies.
 
 ## 6. Conduct & Fair Play
 
