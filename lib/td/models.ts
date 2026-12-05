@@ -1,4 +1,13 @@
-export type Rules = Record<"youth" | "adult", Division[]>
+export type Circuit = "youth" | "adult";
+
+export type Rules = Record<Circuit, Division[]>;
+
+export interface CombinedStandingsContext {
+  rules: Rules;
+  players: PlayerData[];
+  circuits: Record<string, Circuit>;
+  unmatchedIds: string[];
+}
 
 export interface Division {
   label: string;

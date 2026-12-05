@@ -1,24 +1,65 @@
 import { prisma } from '@/lib/prisma';
-import { getStandingsMarkdown, getUnifiedStandings } from '@/lib/td/getStandings';
-import { PlayerData, Rules } from '@/lib/td/models';
+import {
+  buildCombinedStandings,
+  getPlayerKey,
+  getStandingsMarkdown,
+  getUnifiedStandings,
+} from '@/lib/td/getStandings';
+import { Circuit, CombinedStandingsContext, PlayerData, Rules } from '@/lib/td/models';
 import { NextResponse } from 'next/server';
 
-// 10-character alphanumeric tournament ID
 const LEAGO_TOURNAMENT_ID_REGEX = /[a-zA-Z0-9]{10}/;
-const LEAGO_URL_FORMAT = "https://api.leago.gg/api/v1/tournaments/TOURNAMENT_ID/standings"
+const LEAGO_URL_FORMAT = "https://api.leago.gg/api/v1/tournaments/TOURNAMENT_ID/standings";
 
 export async function POST(req: Request) {
   try {
     const year = new Date().getFullYear();
-    const { youthUrl: youthLeagoUrl, adultUrl: adultLeagoUrl } = await req.json();
+    const { combined, tournamentUrl, youthUrl, adultUrl } = await req.json();
 
     const season = await prisma.season.findUniqueOrThrow({ where: { year } });
     const rules = season.rules as unknown as Rules;
 
+    if (combined) {
+      const players = await fetchResultsFromLeago(tournamentUrl);
+      const memberIds = players.map((p) => p.memberId).filter(Boolean);
+
+      const existing = await prisma.participant.findMany({
+        where: { agaId: { in: memberIds } },
+        select: { agaId: true, isYouth: true },
+      });
+      const knownCircuits = new Map(existing.map((p) => [p.agaId, p.isYouth]));
+
+      const circuits: Record<string, Circuit> = {};
+      const unmatchedIds: string[] = [];
+
+      for (const player of players) {
+        const key = getPlayerKey(player);
+        if (player.memberId && knownCircuits.has(player.memberId)) {
+          circuits[key] = knownCircuits.get(player.memberId) ? "youth" : "adult";
+        } else {
+          circuits[key] = "adult";
+          unmatchedIds.push(key);
+        }
+      }
+
+      const standings = buildCombinedStandings(rules, players, circuits);
+      const combinedContext: CombinedStandingsContext = {
+        rules,
+        players,
+        circuits,
+        unmatchedIds,
+      };
+
+      return NextResponse.json({
+        ...standings,
+        combined: combinedContext,
+      });
+    }
+
     const [results_youth, results_adult] = await Promise.all([
-      fetchResultsFromLeago(youthLeagoUrl),
-      fetchResultsFromLeago(adultLeagoUrl)
-    ])
+      fetchResultsFromLeago(youthUrl),
+      fetchResultsFromLeago(adultUrl),
+    ]);
 
     const youth_standings = getUnifiedStandings(rules["youth"], results_youth);
     const adult_standings = getUnifiedStandings(rules["adult"], results_adult);
@@ -28,7 +69,7 @@ export async function POST(req: Request) {
       adult: getStandingsMarkdown(adult_standings),
     });
   } catch (error) {
-    console.error('Error reading results.md:', error);
+    console.error('Error generating standings:', error);
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }

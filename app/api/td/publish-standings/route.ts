@@ -5,25 +5,38 @@ import { NextResponse } from "next/server";
 export async function POST(req: Request) {
   try {
     const { eventId, youth, adult } = await req.json();
+    if (!eventId) {
+      return NextResponse.json({ message: "Event is required" }, { status: 400 });
+    }
+
+    const youths = parsePlayerData(youth);
+    const adults = parsePlayerData(adult);
+
+    const youthIds = new Set(youths.map((y) => y.agaId));
+    const duplicates = adults.filter((a) => youthIds.has(a.agaId));
+    if (duplicates.length > 0) {
+      const names = duplicates.map((d) => `${d.name} (${d.agaId})`).join(", ");
+      return NextResponse.json(
+        { message: `Players cannot appear in both Youth and Adult standings: ${names}` },
+        { status: 400 }
+      );
+    }
+
     const content = `## Youth Standings\n\n${youth}\n## Adult Standings\n\n${adult}`;
     const updateEvent = prisma.event.update({
       where: { id: eventId },
       data: { results: content },
-    })
+    });
 
-    const youths = parsePlayerData(youth)
-    const adults = parsePlayerData(adult)
+    const youth_updates = youths.map((y) => upsertPlayerAndScore({ pd: y, eventId, isYouth: true }));
+    const adult_updates = adults.map((a) => upsertPlayerAndScore({ pd: a, eventId, isYouth: false }));
 
-    const youth_updates = youths.map(y => upsertPlayerAndScore({ pd: y, eventId, isYouth: true }))
-    const adult_updates = adults.map(y => upsertPlayerAndScore({ pd: y, eventId }))
+    await Promise.all([updateEvent, ...youth_updates, ...adult_updates]);
 
-    await Promise.all([updateEvent, ...youth_updates, ...adult_updates])
-
-    return NextResponse.json({ message: "successfully published results" })
-
+    return NextResponse.json({ message: "successfully published results" });
   } catch (error) {
-    console.error('Error reading results.md:', error);
-    return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
+    console.error("Error publishing standings:", error);
+    return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
   }
 }
 
@@ -56,6 +69,7 @@ async function upsertPlayerAndScore({ pd, eventId, isYouth }: { pd: PlayerData, 
     where: { agaId: pd.agaId },
     update: {
       rankInt,
+      isYouth: !!isYouth,
     },
     create: {
       agaId: pd.agaId,
