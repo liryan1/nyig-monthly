@@ -303,8 +303,8 @@ export function DivisionBracket({
   });
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="border-b bg-muted/20">
+    <Card className="overflow-hidden gap-4 pt-0">
+      <CardHeader className="border-b bg-muted/20 gap-0 pt-4 [.border-b]:pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <CardTitle className="text-lg uppercase tracking-wide">
@@ -352,7 +352,8 @@ export function DivisionBracket({
             ))}
           </svg>
 
-          <div className="lg:col-span-4 space-y-5">
+          {/* Stretch so SF1/SF2 sit at the row's top/bottom, around the final */}
+          <div className="lg:col-span-4 self-stretch flex flex-col justify-between gap-5">
             <Match
               title="Semifinal 1 (#1 vs #4)"
               winner={state.sf1Winner}
