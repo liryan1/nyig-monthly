@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -45,66 +45,64 @@ interface LeaderboardProps {
 /**
  * Calculates the participant total based on their top 5 performing scores
  */
-const getParticipantTotal = (p: Participant) =>
-  Object.values(p.scores)
-    .filter((score): score is number => score !== undefined)
+const getParticipantTotal = (
+  p: Participant,
+  allowedEventIds?: Set<string>
+) => {
+  const scores: number[] = [];
+  for (const [eventId, score] of Object.entries(p.scores)) {
+    if (score !== undefined && (!allowedEventIds || allowedEventIds.has(eventId))) {
+      scores.push(score);
+    }
+  }
+  return scores
     .sort((a, b) => b - a)
     .slice(0, 5)
     .reduce((acc, score) => acc + score, 0);
+};
 
-// This is always safe
-const getTrend = (
-  currentParticipant: Participant,
-  allParticipantsInDivision: Participant[],
-  events: Event[]
-) => {
-  try {
-    const latestEventIndex = events.findIndex((e) => e.isLatest);
-    if (latestEventIndex <= 0) return "neutral"; // Need at least two events to compare trend
+type Trend = "up" | "down" | "neutral";
 
-    const eventsUpToPrevious = events.slice(0, latestEventIndex); // Excludes the latest event
+const computeDivisionRows = (
+  participants: Participant[],
+  previousEventIds: Set<string> | null
+): { player: Participant; total: number; trend: Trend }[] => {
+  const withTotals = participants.map((player) => ({
+    player,
+    total: getParticipantTotal(player),
+  }));
+  withTotals.sort((a, b) => b.total - a.total);
 
-    // Calculate total score considering only events up to a certain point
-    const calculateTotalForEventSubset = (p: Participant, eventSubset: Event[]) => {
-      // Filter p.scores to only include scores from the eventSubset
-      const relevantScores = Object.entries(p.scores)
-        .filter(([eventId]) => eventSubset.some(e => e.id === eventId))
-        .map(([, score]) => score);
-
-      // Apply the top 5 logic from getParticipantTotal
-      return relevantScores
-        .filter((score): score is number => score !== undefined)
-        .sort((a, b) => b - a)
-        .slice(0, 5)
-        .reduce((acc, score) => acc + score, 0);
-    };
-
-    // Determine current rank (since allParticipantsInDivision is already sorted by current standings)
-    const currentRank = allParticipantsInDivision.findIndex(p => p.id === currentParticipant.id);
-
-    // Calculate previous standings by re-sorting based on scores up to the previous event
-    const previousStandingsSorted = [...allParticipantsInDivision].sort((a, b) => {
-      const totalA = calculateTotalForEventSubset(a, eventsUpToPrevious);
-      const totalB = calculateTotalForEventSubset(b, eventsUpToPrevious);
-      return totalB - totalA;
-    });
-
-    const previousRank = previousStandingsSorted.findIndex(p => p.id === currentParticipant.id);
-
-    // Handle new participants (who were not ranked previously)
-    if (previousRank === -1 && currentRank !== -1) return "up";
-    // If the participant isn't in current standings (shouldn't happen with current logic), or if both are -1
-    if (currentRank === -1 || previousRank === -1) return "neutral"; // Simplified: if either is missing, no clear trend
-
-    // Compare ranks (lower index means better rank)
-    if (currentRank < previousRank) return "up";
-    if (currentRank > previousRank) return "down";
-    
-    return "neutral";
-  } catch (error) {
-    console.error("Error calculating trend:", error);
-    return "neutral";
+  if (!previousEventIds) {
+    return withTotals.map(({ player, total }) => ({
+      player,
+      total,
+      trend: "neutral" as const,
+    }));
   }
+
+  const prevSorted = participants
+    .map((player) => ({
+      id: player.id,
+      prevTotal: getParticipantTotal(player, previousEventIds),
+    }))
+    .sort((a, b) => b.prevTotal - a.prevTotal);
+
+  const prevRankMap = new Map<string, number>();
+  prevSorted.forEach((item, idx) => prevRankMap.set(item.id, idx));
+
+  return withTotals.map(({ player, total }, currentRank) => {
+    const prevRank = prevRankMap.get(player.id);
+    let trend: Trend = "neutral";
+    if (prevRank === undefined) {
+      trend = "up";
+    } else if (currentRank < prevRank) {
+      trend = "up";
+    } else if (currentRank > prevRank) {
+      trend = "down";
+    }
+    return { player, total, trend };
+  });
 };
 
 const getRankIcon = (rank: number) => {
@@ -133,6 +131,19 @@ export const formatDate = (dateString: string) => {
 export default function GoLeaderboard({ events, data, year }: LeaderboardProps) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  const processedDivisions = useMemo(() => {
+    const latestEventIndex = events.findIndex((e) => e.isLatest);
+    const previousEventIds =
+      latestEventIndex > 0
+        ? new Set(events.slice(0, latestEventIndex).map((e) => e.id))
+        : null;
+
+    return data.map((group) => ({
+      division: group.division,
+      rows: computeDivisionRows(group.participants, previousEventIds),
+    }));
+  }, [data, events]);
 
   const toggleDivision = (division: string) => {
     setCollapsed((prev) => ({ ...prev, [division]: !prev[division] }));
@@ -180,11 +191,8 @@ export default function GoLeaderboard({ events, data, year }: LeaderboardProps) 
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.map((group) => {
+            {processedDivisions.map((group) => {
               const isCollapsed = collapsed[group.division];
-              const sortedParticipants = [...group.participants].sort(
-                (a, b) => getParticipantTotal(b) - getParticipantTotal(a)
-              );
 
               return (
                 <React.Fragment key={group.division}>
@@ -204,14 +212,13 @@ export default function GoLeaderboard({ events, data, year }: LeaderboardProps) 
                         </div>
 
                         <span className="text-[10px] text-muted-foreground font-medium italic opacity-60">
-                          {group.participants.length} Players
+                          {group.rows.length} Players
                         </span>
                       </div>
                     </TableCell>
                   </TableRow>
 
-                  {!isCollapsed && sortedParticipants.map((player, idx) => {
-                    const trend = getTrend(player, sortedParticipants, events);
+                  {!isCollapsed && group.rows.map(({ player, total, trend }, idx) => {
                     const rank = idx + 1;
                     const rankIcon = getRankIcon(rank);
 
@@ -242,7 +249,7 @@ export default function GoLeaderboard({ events, data, year }: LeaderboardProps) 
                       <TableCell className="text-right font-bold text-sm tabular-nums">
                         <div className="flex items-center justify-end gap-1">
                           <span className="text-primary">
-                            {getParticipantTotal(player)}
+                            {total}
                           </span>
                           {trend === "up" && <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />}
                           {trend === "down" && <TrendingDown className="w-3.5 h-3.5 text-rose-500" />}

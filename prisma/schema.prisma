@@ -8,11 +8,12 @@ generator client {
 }
 
 model Season {
-  id     String  @id @default(auto()) @map("_id") @db.ObjectId
-  year   Int     @unique
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  year         Int     @unique
   // Stores the division rules: see Rules type in @/lib/td/models.ts
-  rules  Json
-  events Event[]
+  rules        Json
+  championship Json?
+  events       Event[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
