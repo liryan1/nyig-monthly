@@ -65,11 +65,19 @@ export async function getSeasonChampionshipData(
 
     const rules = season.rules as unknown as SeasonRules;
     const pools = computeDivisionPools(rules, season.events);
-    const savedBrackets =
-      (season.championship as unknown as Record<
-        string,
-        DivisionBracketState
-      > | null) ?? null;
+    const saved = season.championship as unknown as Record<
+      string,
+      DivisionBracketState
+    > | null;
+    // Brackets saved before the 3rd-place match existed lack thirdPlaceWinner.
+    const savedBrackets = saved
+      ? Object.fromEntries(
+          Object.entries(saved).map(([key, state]) => [
+            key,
+            { ...state, thirdPlaceWinner: state.thirdPlaceWinner ?? null },
+          ])
+        )
+      : null;
 
     return { pools, savedBrackets, errorMessage: null };
   } catch {

@@ -73,7 +73,7 @@ Points are earned per division and per circuit.
 
 - **Division Lock:** After the Final Monthly Tournament on Dec 5, a player is locked into the division where they earned the most points (higher division breaks ties).
 
-- **Format:** Single-elimination (Semifinals and Finals).
+- **Format:** Single-elimination (Semifinals and Finals), plus a 3rd-place match between the semifinal losers.
 
 - **Time Control:** 30 min + byo-yomi.
 

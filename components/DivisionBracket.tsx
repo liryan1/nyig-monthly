@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { RefObject, useEffect, useRef, useState } from "react";
 import {
   ChampionshipPlayer,
   DivisionBracketState,
   DivisionPool,
-  getChampion,
   getFinalists,
+  getPlacements,
+  getSemifinalLosers,
   MatchSide,
   setFinalWinner,
   setSemifinalWinner,
+  setThirdPlaceWinner,
   updateBracketSeed,
 } from "@/lib/championship";
 import { cn } from "@/lib/utils";
@@ -41,6 +43,7 @@ interface PlayerSlotProps {
   isWinner: boolean;
   isEliminated: boolean;
   readOnly?: boolean;
+  compact?: boolean;
   canMarkWinner: boolean;
   onToggleWinner?: () => void;
   onEdit?: () => void;
@@ -53,6 +56,7 @@ function PlayerSlot({
   isWinner,
   isEliminated,
   readOnly,
+  compact,
   canMarkWinner,
   onToggleWinner,
   onEdit,
@@ -60,7 +64,8 @@ function PlayerSlot({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 transition-colors",
+        "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+        compact && "px-2.5 py-1 text-xs",
         isWinner && "border-emerald-500 bg-emerald-500/10",
         isEliminated && "opacity-55 bg-muted/30",
         !isWinner && !isEliminated && "bg-background"
@@ -74,20 +79,18 @@ function PlayerSlot({
         )}
         {player ? (
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="font-medium text-sm truncate">{player.name}</span>
+            <span className="font-medium truncate">{player.name}</span>
             {player.rank && (
-              <Badge variant="outline" className="h-4 px-1.5 text-[10px] shrink-0">
+              <Badge
+                variant="outline"
+                className="px-1.5 py-0 text-[length:inherit]"
+              >
                 {player.rank}
               </Badge>
             )}
-            {player.points > 0 && (
-              <span className="text-[11px] text-muted-foreground tabular-nums shrink-0 hidden sm:inline">
-                ({player.points} pts)
-              </span>
-            )}
           </div>
         ) : (
-          <span className="text-xs text-muted-foreground italic truncate">
+            <span className="text-xs text-muted-foreground italic truncate pr-0.5">
             {placeholder}
           </span>
         )}
@@ -108,7 +111,12 @@ function PlayerSlot({
         )}
         {readOnly ? (
           isWinner && (
-            <Badge className="h-6 px-2 text-xs gap-1 bg-emerald-600 text-white border-0">
+            <Badge
+              className={cn(
+                "h-6 px-2 text-xs gap-1 bg-emerald-600 text-white border-0",
+                compact && "h-5 px-1.5 text-[10px]"
+              )}
+            >
               <Check className="size-3" />
               Won
             </Badge>
@@ -122,6 +130,7 @@ function PlayerSlot({
             onClick={onToggleWinner}
             className={cn(
               "h-7 px-2 text-xs gap-1",
+              compact && "h-6",
               isWinner && "bg-emerald-600 hover:bg-emerald-700 text-white"
             )}
             title={isWinner ? "Unmark winner" : "Mark as winner"}
@@ -135,6 +144,102 @@ function PlayerSlot({
   );
 }
 
+const PLACES = [
+  { label: "1st", className: "text-amber-500" },
+  { label: "2nd", className: "text-slate-400" },
+  { label: "3rd", className: "text-orange-600" },
+  { label: "4th", className: "text-muted-foreground" },
+];
+
+type MatchSlot = Pick<
+  PlayerSlotProps,
+  "player" | "placeholder" | "seedLabel" | "onEdit"
+>;
+
+interface MatchProps {
+  title: string;
+  winner: MatchSide | null;
+  slots: Record<MatchSide, MatchSlot>;
+  readOnly?: boolean;
+  compact?: boolean;
+  anchor?: string;
+  className?: string;
+  onToggle: (side: MatchSide) => void;
+}
+
+function Match({
+  title,
+  winner,
+  slots,
+  readOnly,
+  compact,
+  anchor,
+  className,
+  onToggle,
+}: MatchProps) {
+  return (
+    <div className={cn("space-y-2", className)}>
+      <div
+        className={cn(
+          "text-xs font-semibold uppercase tracking-wider text-muted-foreground",
+          compact && "text-[10px]"
+        )}
+      >
+        {title}
+      </div>
+      <div className="space-y-1.5" data-anchor={anchor}>
+        {(["top", "bottom"] as const).map((side) => (
+          <PlayerSlot
+            key={side}
+            {...slots[side]}
+            isWinner={winner === side}
+            isEliminated={winner !== null && winner !== side}
+            readOnly={readOnly}
+            compact={compact}
+            canMarkWinner={Boolean(slots[side].player)}
+            onToggleWinner={() => onToggle(side)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Elbow lines from each semifinal pairing into the final, measured from the
+// data-anchor elements so they follow the layout as it resizes.
+function useBracketLines(ref: RefObject<HTMLDivElement | null>) {
+  const [lines, setLines] = useState<string[]>([]);
+
+  useEffect(() => {
+    const container = ref.current;
+    if (!container) return;
+
+    const observer = new ResizeObserver(() => {
+      const origin = container.getBoundingClientRect();
+      const rect = (anchor: string) =>
+        container
+          .querySelector(`[data-anchor="${anchor}"]`)!
+          .getBoundingClientRect();
+      const final = rect("final");
+      const endX = final.left - origin.left;
+      const endY = final.top + final.height / 2 - origin.top;
+
+      setLines(
+        ["sf1", "sf2"].map((anchor) => {
+          const sf = rect(anchor);
+          const startX = sf.right - origin.left;
+          const startY = sf.top + sf.height / 2 - origin.top;
+          return `M${startX} ${startY}H${(startX + endX) / 2}V${endY}H${endX}`;
+        })
+      );
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return lines;
+}
+
 export function DivisionBracket({
   pool,
   state,
@@ -146,9 +251,13 @@ export function DivisionBracket({
   const [search, setSearch] = useState("");
   const [customName, setCustomName] = useState("");
   const [customRank, setCustomRank] = useState("");
+  const bracketRef = useRef<HTMLDivElement>(null);
+  const bracketLines = useBracketLines(bracketRef);
 
   const finalists = getFinalists(state);
-  const champion = getChampion(state);
+  const semifinalLosers = getSemifinalLosers(state);
+  const placements = getPlacements(state);
+  const champion = placements[0];
 
   const openEditDialog = (seedIdx: 0 | 1 | 2 | 3) => {
     setEditingSeed(seedIdx);
@@ -186,17 +295,16 @@ export function DivisionBracket({
     );
   });
 
-  const renderMatchToggle = (
-    matchWinner: MatchSide | null,
-    side: MatchSide
-  ) => ({
-    isWinner: matchWinner === side,
-    isEliminated: matchWinner !== null && matchWinner !== side,
+  const seedSlot = (i: 0 | 1 | 2 | 3): MatchSlot => ({
+    seedLabel: `#${i + 1}`,
+    placeholder: `Seed ${i + 1} (Empty)`,
+    player: state.seeds[i],
+    onEdit: () => openEditDialog(i),
   });
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="pb-4 border-b bg-muted/20">
+      <CardHeader className="border-b bg-muted/20">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <CardTitle className="text-lg uppercase tracking-wide">
@@ -225,134 +333,141 @@ export function DivisionBracket({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-6">
-        <div className="grid grid-cols-1 lg:grid-cols-11 gap-6 items-center">
-          {/* Semifinals */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Semifinal 1 (#1 vs #4)
-              </div>
-              <div className="space-y-1.5">
-                <PlayerSlot
-                  seedLabel="#1"
-                  placeholder="Seed 1 (Empty)"
-                  player={state.seeds[0]}
-                  {...renderMatchToggle(state.sf1Winner, "top")}
-                  readOnly={readOnly}
-                  canMarkWinner={Boolean(state.seeds[0])}
-                  onToggleWinner={() =>
-                    onChange?.(setSemifinalWinner(state, "sf1", "top"))
-                  }
-                  onEdit={() => openEditDialog(0)}
-                />
-                <PlayerSlot
-                  seedLabel="#4"
-                  placeholder="Seed 4 (Empty)"
-                  player={state.seeds[3]}
-                  {...renderMatchToggle(state.sf1Winner, "bottom")}
-                  readOnly={readOnly}
-                  canMarkWinner={Boolean(state.seeds[3])}
-                  onToggleWinner={() =>
-                    onChange?.(setSemifinalWinner(state, "sf1", "bottom"))
-                  }
-                  onEdit={() => openEditDialog(3)}
-                />
-              </div>
-            </div>
+      <CardContent>
+        <div
+          ref={bracketRef}
+          className="relative grid grid-cols-1 lg:grid-cols-11 lg:gap-x-10 items-center"
+        >
+          <svg
+            aria-hidden
+            className="pointer-events-none absolute inset-0 hidden size-full lg:block"
+          >
+            {bracketLines.map((d, i) => (
+              <path
+                key={i}
+                d={d}
+                className="fill-none stroke-muted-foreground/50"
+                strokeWidth={1.5}
+              />
+            ))}
+          </svg>
 
-            <div className="space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Semifinal 2 (#2 vs #3)
-              </div>
-              <div className="space-y-1.5">
-                <PlayerSlot
-                  seedLabel="#2"
-                  placeholder="Seed 2 (Empty)"
-                  player={state.seeds[1]}
-                  {...renderMatchToggle(state.sf2Winner, "top")}
-                  readOnly={readOnly}
-                  canMarkWinner={Boolean(state.seeds[1])}
-                  onToggleWinner={() =>
-                    onChange?.(setSemifinalWinner(state, "sf2", "top"))
-                  }
-                  onEdit={() => openEditDialog(1)}
-                />
-                <PlayerSlot
-                  seedLabel="#3"
-                  placeholder="Seed 3 (Empty)"
-                  player={state.seeds[2]}
-                  {...renderMatchToggle(state.sf2Winner, "bottom")}
-                  readOnly={readOnly}
-                  canMarkWinner={Boolean(state.seeds[2])}
-                  onToggleWinner={() =>
-                    onChange?.(setSemifinalWinner(state, "sf2", "bottom"))
-                  }
-                  onEdit={() => openEditDialog(2)}
-                />
-              </div>
-            </div>
+          <div className="lg:col-span-4 space-y-5">
+            <Match
+              title="Semifinal 1 (#1 vs #4)"
+              winner={state.sf1Winner}
+              slots={{ top: seedSlot(0), bottom: seedSlot(3) }}
+              readOnly={readOnly}
+              anchor="sf1"
+              onToggle={(side) =>
+                onChange?.(setSemifinalWinner(state, "sf1", side))
+              }
+            />
+            <Match
+              title="Semifinal 2 (#2 vs #3)"
+              winner={state.sf2Winner}
+              slots={{ top: seedSlot(1), bottom: seedSlot(2) }}
+              readOnly={readOnly}
+              anchor="sf2"
+              onToggle={(side) =>
+                onChange?.(setSemifinalWinner(state, "sf2", side))
+              }
+            />
           </div>
 
-          {/* Final */}
-          <div className="lg:col-span-4 space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Championship Final
-            </div>
-            <div className="space-y-1.5">
-              <PlayerSlot
-                placeholder="Winner of Semifinal 1"
-                player={finalists.top}
-                {...renderMatchToggle(state.finalWinner, "top")}
-                readOnly={readOnly}
-                canMarkWinner={Boolean(finalists.top)}
-                onToggleWinner={() => onChange?.(setFinalWinner(state, "top"))}
-              />
-              <PlayerSlot
-                placeholder="Winner of Semifinal 2"
-                player={finalists.bottom}
-                {...renderMatchToggle(state.finalWinner, "bottom")}
-                readOnly={readOnly}
-                canMarkWinner={Boolean(finalists.bottom)}
-                onToggleWinner={() => onChange?.(setFinalWinner(state, "bottom"))}
-              />
-            </div>
+          {/* Equal 1fr rows around the final keep it level with the semifinals */}
+          <div className="lg:col-span-4 grid gap-4 lg:grid-rows-[1fr_auto_1fr]">
+            <Match
+              className="lg:row-start-2"
+              title="Championship Final"
+              winner={state.finalWinner}
+              slots={{
+                top: {
+                  player: finalists.top,
+                  placeholder: "Winner of Semifinal 1",
+                },
+                bottom: {
+                  player: finalists.bottom,
+                  placeholder: "Winner of Semifinal 2",
+                },
+              }}
+              readOnly={readOnly}
+              anchor="final"
+              onToggle={(side) => onChange?.(setFinalWinner(state, side))}
+            />
+            <Match
+              className="lg:row-start-3"
+              title="3rd Place Match"
+              winner={state.thirdPlaceWinner}
+              slots={{
+                top: {
+                  player: semifinalLosers.top,
+                  placeholder: "Loser of Semifinal 1",
+                },
+                bottom: {
+                  player: semifinalLosers.bottom,
+                  placeholder: "Loser of Semifinal 2",
+                },
+              }}
+              readOnly={readOnly}
+              compact
+              onToggle={(side) => onChange?.(setThirdPlaceWinner(state, side))}
+            />
           </div>
 
-          {/* Champion */}
-          <div className="lg:col-span-2">
-            <div
-              className={cn(
-                "rounded-xl border p-4 text-center flex flex-col items-center justify-center gap-1.5 min-h-[108px] transition-colors",
-                champion
-                  ? "border-amber-500/50 bg-amber-500/10"
-                  : "border-dashed bg-muted/20"
-              )}
-            >
+          <div
+            className={cn(
+              "lg:col-span-3 rounded-xl border p-4 space-y-2.5 transition-colors",
+              champion
+                ? "border-amber-500/50 bg-amber-500/10"
+                : "border-dashed bg-muted/20"
+            )}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               <Trophy
                 className={cn(
-                  "size-6",
+                  "size-4",
                   champion ? "text-amber-500" : "text-muted-foreground/40"
                 )}
               />
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Champion
-              </span>
-              {champion ? (
-                <div className="space-y-0.5">
-                  <div className="font-bold text-sm leading-tight">
-                    {champion.name}
-                  </div>
-                  {champion.rank && (
-                    <Badge variant="outline" className="h-4 text-[10px]">
-                      {champion.rank}
-                    </Badge>
-                  )}
-                </div>
-              ) : (
-                <span className="text-xs text-muted-foreground italic">TBD</span>
-              )}
+              Final Standings
             </div>
+            <ol className="space-y-1.5">
+              {placements.map((player, i) => (
+                <li
+                  key={PLACES[i].label}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <span
+                    className={cn(
+                      "w-7 shrink-0 text-xs font-bold",
+                      PLACES[i].className
+                    )}
+                  >
+                    {PLACES[i].label}
+                  </span>
+                  {player ? (
+                    <>
+                      <span className="font-medium truncate">
+                        {player.name}
+                      </span>
+                      {player.rank && (
+                        <Badge
+                          variant="outline"
+                          className="px-1.5 py-0 text-[length:inherit]"
+                        >
+                          {player.rank}
+                        </Badge>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-xs text-muted-foreground italic">
+                      TBD
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </CardContent>

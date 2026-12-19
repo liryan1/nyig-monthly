@@ -4,12 +4,14 @@ import {
   computeDivisionPools,
   createInitialBracketState,
   getBest5Total,
-  getChampion,
   getFinalists,
+  getPlacements,
+  getSemifinalLosers,
   SeasonEventInput,
   SeasonRules,
   setFinalWinner,
   setSemifinalWinner,
+  setThirdPlaceWinner,
   updateBracketSeed,
 } from "@/lib/championship";
 
@@ -83,7 +85,7 @@ describe("bracket state transitions", () => {
   it("places top 4 players into seeds 1..4", () => {
     const state = createInitialBracketState([p1, p2, p3, p4, p5]);
     expect(state.seeds).toEqual([p1, p2, p3, p4]);
-    expect(getChampion(state)).toBeNull();
+    expect(getPlacements(state)[0]).toBeNull();
   });
 
   it("advances semifinal winners to the final and crowns champion", () => {
@@ -94,7 +96,7 @@ describe("bracket state transitions", () => {
     expect(getFinalists(state)).toEqual({ top: p1, bottom: p3 });
 
     state = setFinalWinner(state, "bottom"); // p3 wins Final
-    expect(getChampion(state)).toEqual(p3);
+    expect(getPlacements(state)[0]).toEqual(p3);
   });
 
   it("toggles winner off when clicking the same side again", () => {
@@ -102,12 +104,12 @@ describe("bracket state transitions", () => {
     state = setSemifinalWinner(state, "sf1", "top");
     state = setSemifinalWinner(state, "sf2", "top");
     state = setFinalWinner(state, "top");
-    expect(getChampion(state)).toEqual(p1);
+    expect(getPlacements(state)[0]).toEqual(p1);
 
     state = setSemifinalWinner(state, "sf1", "top");
     expect(state.sf1Winner).toBeNull();
     expect(state.finalWinner).toBeNull();
-    expect(getChampion(state)).toBeNull();
+    expect(getPlacements(state)[0]).toBeNull();
   });
 
   it("clears affected semifinal and final winner when a seed player is manually changed", () => {
@@ -121,6 +123,30 @@ describe("bracket state transitions", () => {
     expect(state.sf1Winner).toBeNull();
     expect(state.sf2Winner).toBe("bottom");
     expect(state.finalWinner).toBeNull();
-    expect(getChampion(state)).toBeNull();
+    expect(getPlacements(state)[0]).toBeNull();
+  });
+
+  it("sends semifinal losers to the 3rd-place match and ranks all four", () => {
+    let state = createInitialBracketState([p1, p2, p3, p4]);
+    state = setSemifinalWinner(state, "sf1", "bottom"); // p4 upsets p1
+    state = setSemifinalWinner(state, "sf2", "top"); // p2 beats p3
+
+    expect(getSemifinalLosers(state)).toEqual({ top: p1, bottom: p3 });
+    expect(getPlacements(state)).toEqual([null, null, null, null]);
+
+    state = setFinalWinner(state, "top"); // p4 wins Final
+    state = setThirdPlaceWinner(state, "bottom"); // p3 beats p1
+    expect(getPlacements(state)).toEqual([p4, p2, p3, p1]);
+  });
+
+  it("clears the 3rd-place result on the side whose semifinal changed", () => {
+    let state = createInitialBracketState([p1, p2, p3, p4]);
+    state = setSemifinalWinner(state, "sf1", "top");
+    state = setSemifinalWinner(state, "sf2", "top");
+    state = setThirdPlaceWinner(state, "top");
+
+    expect(setSemifinalWinner(state, "sf2", "bottom").thirdPlaceWinner).toBe("top");
+    expect(setSemifinalWinner(state, "sf1", "bottom").thirdPlaceWinner).toBeNull();
+    expect(updateBracketSeed(state, 3, p5).thirdPlaceWinner).toBeNull();
   });
 });

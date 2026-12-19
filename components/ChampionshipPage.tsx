@@ -6,8 +6,8 @@ import {
   createInitialBracketState,
   DivisionBracketState,
   DivisionPool,
-  getChampion,
   getDivisionKey,
+  getPlacements,
 } from "@/lib/championship";
 import { DivisionBracket } from "@/components/DivisionBracket";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -107,7 +107,7 @@ export default function ChampionshipPage({
   const crownedChampions = allDivisions
     .map((pool) => {
       const state = brackets[getDivisionKey(pool.circuit, pool.division)];
-      const champion = state ? getChampion(state) : null;
+      const champion = state ? getPlacements(state)[0] : null;
       return {
         circuit: pool.circuit,
         division: pool.division,

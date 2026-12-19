@@ -26,6 +26,8 @@ export interface DivisionBracketState {
   sf1Winner: MatchSide | null;
   sf2Winner: MatchSide | null;
   finalWinner: MatchSide | null;
+  // "top" = loser of SF1, "bottom" = loser of SF2
+  thirdPlaceWinner: MatchSide | null;
 }
 
 export interface DivisionRule {
@@ -160,6 +162,7 @@ export function createInitialBracketState(
     sf1Winner: null,
     sf2Winner: null,
     finalWinner: null,
+    thirdPlaceWinner: null,
   };
 }
 
@@ -184,12 +187,55 @@ export function getFinalists(state: DivisionBracketState): {
   return { top, bottom };
 }
 
-export function getChampion(
+export function getSemifinalLosers(state: DivisionBracketState): {
+  top: ChampionshipPlayer | null;
+  bottom: ChampionshipPlayer | null;
+} {
+  const top =
+    state.sf1Winner === "top"
+      ? state.seeds[3]
+      : state.sf1Winner === "bottom"
+        ? state.seeds[0]
+        : null;
+
+  const bottom =
+    state.sf2Winner === "top"
+      ? state.seeds[2]
+      : state.sf2Winner === "bottom"
+        ? state.seeds[1]
+        : null;
+
+  return { top, bottom };
+}
+
+/** Returns [1st, 2nd, 3rd, 4th]; null where the deciding match is unplayed. */
+export function getPlacements(
   state: DivisionBracketState
-): ChampionshipPlayer | null {
-  if (!state.finalWinner) return null;
-  const { top, bottom } = getFinalists(state);
-  return state.finalWinner === "top" ? top : bottom;
+): (ChampionshipPlayer | null)[] {
+  const decide = (
+    winner: MatchSide | null,
+    match: { top: ChampionshipPlayer | null; bottom: ChampionshipPlayer | null }
+  ) =>
+    winner === "top"
+      ? [match.top, match.bottom]
+      : winner === "bottom"
+        ? [match.bottom, match.top]
+        : [null, null];
+
+  return [
+    ...decide(state.finalWinner, getFinalists(state)),
+    ...decide(state.thirdPlaceWinner, getSemifinalLosers(state)),
+  ];
+}
+
+// SF1 feeds the "top" slot and SF2 the "bottom" slot of both the final and
+// the 3rd-place match, so a semifinal change invalidates results on that side.
+function clearDownstream(state: DivisionBracketState, side: MatchSide) {
+  return {
+    finalWinner: state.finalWinner === side ? null : state.finalWinner,
+    thirdPlaceWinner:
+      state.thirdPlaceWinner === side ? null : state.thirdPlaceWinner,
+  };
 }
 
 export function updateBracketSeed(
@@ -201,17 +247,13 @@ export function updateBracketSeed(
   nextSeeds[seedIndex] = player;
 
   const isSf1 = seedIndex === 0 || seedIndex === 3;
-  const isSf2 = seedIndex === 1 || seedIndex === 2;
 
   return {
+    ...state,
+    ...clearDownstream(state, isSf1 ? "top" : "bottom"),
     seeds: nextSeeds,
     sf1Winner: isSf1 ? null : state.sf1Winner,
-    sf2Winner: isSf2 ? null : state.sf2Winner,
-    finalWinner:
-      (isSf1 && state.finalWinner === "top") ||
-      (isSf2 && state.finalWinner === "bottom")
-        ? null
-        : state.finalWinner,
+    sf2Winner: isSf1 ? state.sf2Winner : null,
   };
 }
 
@@ -224,15 +266,15 @@ export function setSemifinalWinner(
     const nextWinner = state.sf1Winner === side ? null : side;
     return {
       ...state,
+      ...clearDownstream(state, "top"),
       sf1Winner: nextWinner,
-      finalWinner: state.finalWinner === "top" ? null : state.finalWinner,
     };
   }
   const nextWinner = state.sf2Winner === side ? null : side;
   return {
     ...state,
+    ...clearDownstream(state, "bottom"),
     sf2Winner: nextWinner,
-    finalWinner: state.finalWinner === "bottom" ? null : state.finalWinner,
   };
 }
 
@@ -244,6 +286,17 @@ export function setFinalWinner(
   return {
     ...state,
     finalWinner: nextWinner,
+  };
+}
+
+export function setThirdPlaceWinner(
+  state: DivisionBracketState,
+  side: MatchSide | null
+): DivisionBracketState {
+  const nextWinner = state.thirdPlaceWinner === side ? null : side;
+  return {
+    ...state,
+    thirdPlaceWinner: nextWinner,
   };
 }
 
